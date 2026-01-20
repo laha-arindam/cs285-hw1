@@ -116,6 +116,27 @@ class MLPPolicySL(BasePolicy, nn.Module, metaclass=abc.ABCMeta):
         """
         torch.save(self.state_dict(), filepath)
 
+    def get_action(self, observation: np.ndarray) -> np.ndarray:
+        """
+        Gets action from the policy.
+        
+        :param observation: observation to query the policy
+        :return: action sampled from the policy
+        """
+        # Convert numpy observation to tensor
+        if len(observation.shape) == 1:
+            observation = observation[np.newaxis]  # Add batch dimension
+        
+        observation_tensor = ptu.from_numpy(observation)
+        
+        # Get action from forward pass
+        action_tensor = self.forward(observation_tensor)
+        
+        # Convert back to numpy
+        action = ptu.to_numpy(action_tensor)
+        
+        return action
+
     def forward(self, observation: torch.FloatTensor) -> Any:
         """
         Defines the forward pass of the network
@@ -129,7 +150,8 @@ class MLPPolicySL(BasePolicy, nn.Module, metaclass=abc.ABCMeta):
         # through it. For example, you can return a torch.FloatTensor. You can also
         # return more flexible objects, such as a
         # `torch.distributions.Distribution` object. It's up to you!
-        raise NotImplementedError
+        mean_actions = self.mean_net(observation)
+        return mean_actions
 
     def update(self, observations, actions):
         """
@@ -140,8 +162,21 @@ class MLPPolicySL(BasePolicy, nn.Module, metaclass=abc.ABCMeta):
         :return:
             dict: 'Training Loss': supervised learning loss
         """
-        # TODO: update the policy and return the loss
-        loss = TODO
+        # Convert numpy arrays to tensors
+        observations = ptu.from_numpy(observations)
+        actions = ptu.from_numpy(actions)
+        
+        # Get predicted actions from the policy
+        predicted_actions = self.forward(observations)
+        
+        # Compute mean squared error loss for supervised learning
+        loss = F.mse_loss(predicted_actions, actions)
+        
+        # Perform gradient descent step
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+        
         return {
             # You can add extra logging information here, but keep this line
             'Training Loss': ptu.to_numpy(loss),
