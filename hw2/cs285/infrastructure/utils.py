@@ -30,14 +30,25 @@ def sample_trajectory(
             )
 
         # TODO use the most recent ob and the policy to decide what to do
-        ac: np.ndarray = None
+        # The policy is a neural network that takes an observation and outputs an action
+        # This is the core of RL: given current state, what action should we take?
+        ac: np.ndarray = policy.get_action(ob)
 
         # TODO: use that action to take a step in the environment
-        next_ob, rew, done, _ = None, None, None, None
+        # env.step() executes the action and returns:
+        #   - next_ob: the next observation (what the agent sees after the action)
+        #   - rew: the reward signal (how good/bad was this action?)
+        #   - done: boolean indicating if episode ended (goal reached, failure, etc.)
+        #   - _: extra info we don't use here
+        next_ob, rew, done, _ = env.step(ac)
 
         # TODO rollout can end due to done, or due to max_length
         steps += 1
-        rollout_done: bool = None
+        # An episode ends in two cases:
+        #   1. done=True: environment episode naturally ended (reached goal, failed, timeout, etc.)
+        #   2. steps >= max_length: we artificially cap episode length (prevents infinite episodes)
+        # We use OR because either condition is sufficient to end the rollout
+        rollout_done: bool = done or steps >= max_length
 
         # record result of taking that action
         obs.append(ob)

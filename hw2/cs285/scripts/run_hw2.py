@@ -68,17 +68,71 @@ def run_training_loop(args):
 
     for itr in range(args.n_iter):
         print(f"\n********** Iteration {itr} ************")
-        # TODO: sample `args.batch_size` transitions using utils.sample_trajectories
-        # make sure to use `max_ep_len`
-        trajs, envsteps_this_batch = None, None  # TODO
+        # Collect training data
+        # ─────────────────────────────────────────────────────
+        # sample_trajectories() collects rollouts until we have at least
+        # args.batch_size timesteps of experience. It uses the current policy
+        # (agent.actor) to generate actions.
+        # 
+        # Why collect multiple trajectories?
+        # - More stable gradient estimates (averaged over many trajectories)
+        # - Covers more of the state space
+        # - Better exploration
+        # 
+        # What happens inside sample_trajectories():
+        # 1. Run policy in environment repeatedly
+        # 2. Collect: observations, actions, rewards, terminals
+        # 3. Stop when we have ≥ batch_size timesteps
+        # 4. Return list of trajectory dicts + total timesteps collected
+        # 
+        # Returns:
+        # - trajs: list of dictionaries
+        #   Each dict has: obs, action, reward, next_obs, terminal, image_obs
+        # - envsteps_this_batch: total timesteps collected (≥ batch_size)
+        trajs, envsteps_this_batch = utils.sample_trajectories(
+            env, agent.actor, args.batch_size, max_ep_len
+        )
         total_envsteps += envsteps_this_batch
 
         # trajs should be a list of dictionaries of NumPy arrays, where each dictionary corresponds to a trajectory.
         # this line converts this into a single dictionary of lists of NumPy arrays.
         trajs_dict = {k: [traj[k] for traj in trajs] for k in trajs[0]}
 
-        # TODO: train the agent using the sampled trajectories and the agent's update function
-        train_info: dict = None
+        # Train the agent
+        # ─────────────────────────────────────────────────────
+        # Now we use the collected data to improve the policy and critic.
+        # 
+        # What happens inside agent.update():
+        # 1. Calculate Q-values from rewards (returns)
+        # 2. Calculate advantages (how good/bad were these actions?)
+        # 3. Update actor (policy) using policy gradient
+        # 4. Update critic (baseline) to predict values better
+        # 
+        # The agent learns:
+        # - Actor: "Take actions that had high advantages"
+        # - Critic: "Predict values more accurately"
+        # 
+        # Input format (trajs_dict):
+        # {
+        #   'observation': [array1, array2, ...],   (one per trajectory)
+        #   'action': [array1, array2, ...],
+        #   'reward': [array1, array2, ...],
+        #   'terminal': [array1, array2, ...],
+        #   ...
+        # }
+        # 
+        # Output (train_info):
+        # Dictionary with losses for logging:
+        # {
+        #   'Actor Loss': scalar,
+        #   'Baseline Loss': scalar (if using critic)
+        # }
+        train_info: dict = agent.update(
+            trajs_dict['observation'],
+            trajs_dict['action'],
+            trajs_dict['reward'],
+            trajs_dict['terminal'],
+        )
 
         if itr % args.scalar_log_freq == 0:
             # save eval metrics
